@@ -39,7 +39,7 @@ import IgnoreCollectionItem from './IgnoreCollectionItem';
 import RunCollectionItem from './RunCollectionItem';
 import GenerateCodeItem from './GenerateCodeItem';
 import { isItemARequest, isItemAFolder } from 'utils/tabs';
-import { doesRequestMatchSearchText, doesFolderHaveItemsMatchSearchText } from 'utils/collections/search';
+import { doesRequestMatchSearchText, doesFolderHaveItemsMatchSearchText, parseSearchQuery } from 'utils/collections/search';
 import { getDefaultRequestPaneTab } from 'utils/collections';
 import toast from 'react-hot-toast';
 import StyledWrapper from './StyledWrapper';
@@ -513,12 +513,13 @@ const CollectionItem = ({ item, collectionUid, collectionPathname, searchText })
   });
 
   if (searchText && searchText.length) {
+    const { searchText: nameQuery, tags } = parseSearchQuery(searchText);
     if (isItemARequest(item)) {
-      if (!doesRequestMatchSearchText(item, searchText)) {
+      if (!doesRequestMatchSearchText(item, nameQuery, tags)) {
         return null;
       }
     } else {
-      if (!doesFolderHaveItemsMatchSearchText(item, searchText)) {
+      if (!doesFolderHaveItemsMatchSearchText(item, nameQuery, tags)) {
         return null;
       }
     }

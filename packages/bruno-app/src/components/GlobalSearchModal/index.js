@@ -14,6 +14,7 @@ import { toggleCollectionItem, toggleCollection } from 'providers/ReduxStore/sli
 import { mountCollection } from 'providers/ReduxStore/slices/collections/actions';
 import { getDefaultRequestPaneTab } from 'utils/collections';
 import { normalizePath } from 'utils/common/path';
+import { parseSearchQuery, doesItemMatchTags } from 'utils/collections/search';
 import { normalizeQuery, isValidQuery, highlightText, sortResults, getTypeLabel, getItemPath } from './utils/searchUtils';
 import { SEARCH_TYPES, MATCH_TYPES, SEARCH_CONFIG, DOCUMENTATION_RESULT } from './constants';
 import StyledWrapper from './StyledWrapper';
@@ -42,6 +43,9 @@ const GlobalSearchModal = ({ isOpen, onClose }) => {
     return allCollections.filter((c) => workspacePaths.has(normalizePath(c.pathname)));
   }, [activeWorkspace, allCollections, workspaces]);
 
+  // `tag:` tokens are a filter, not text to look for in names or urls
+  const highlightQuery = useMemo(() => parseSearchQuery(query).searchText, [query]);
+
   const createCollectionResults = () => {
     const collectionResults = collections.map((collection) => ({
       type: SEARCH_TYPES.COLLECTION,
@@ -56,18 +60,20 @@ const GlobalSearchModal = ({ isOpen, onClose }) => {
     return [DOCUMENTATION_RESULT, ...collectionResults];
   };
 
-  const searchInCollections = (searchTerms, enablePathMatch) => {
+  const searchInCollections = (searchTerms, enablePathMatch, tags) => {
     const results = [];
+    // Only requests carry tags, so a tag filter rules out documentation, collections and folders.
+    const hasTagFilter = tags.length > 0;
 
     // Check for documentation match
     const queryLower = searchTerms.join(' ');
-    if (['documentation', 'docs', 'bruno docs'].some((term) => term.includes(queryLower))) {
+    if (!hasTagFilter && ['documentation', 'docs', 'bruno docs'].some((term) => term.includes(queryLower))) {
       results.push(DOCUMENTATION_RESULT);
     }
 
     collections.forEach((collection) => {
       // Search collection name
-      if (searchTerms.every((term) => collection.name.toLowerCase().includes(term))) {
+      if (!hasTagFilter && searchTerms.every((term) => collection.name.toLowerCase().includes(term))) {
         results.push({
           type: SEARCH_TYPES.COLLECTION,
           item: collection,
@@ -90,7 +96,7 @@ const GlobalSearchModal = ({ isOpen, onClose }) => {
           const urlMatch = searchTerms.every((term) => (item.request?.url || '').toLowerCase().includes(term));
           const pathMatch = enablePathMatch && searchTerms.every((term) => itemPathLower.includes(term));
 
-          if (nameMatch || urlMatch || pathMatch) {
+          if ((nameMatch || urlMatch || pathMatch) && doesItemMatchTags(item, tags)) {
             // Check if this is a gRPC request and get the method type
             const isGrpcRequest = item.request?.type === 'grpc';
 
@@ -112,7 +118,7 @@ const GlobalSearchModal = ({ isOpen, onClose }) => {
               collectionUid: collection.uid
             });
           }
-        } else if (isItemAFolder(item)) {
+        } else if (isItemAFolder(item) && !hasTagFilter) {
           const nameMatch = searchTerms.every((term) => item.name.toLowerCase().includes(term));
           const pathMatch = enablePathMatch && searchTerms.every((term) => itemPathLower.includes(term));
 
@@ -146,14 +152,16 @@ const GlobalSearchModal = ({ isOpen, onClose }) => {
       return;
     }
 
-    const searchTerms = normalizedQuery.toLowerCase().split(/[\s\/]+/).filter(Boolean);
-    if (!searchTerms.length) {
+    const { searchText, tags } = parseSearchQuery(normalizedQuery);
+    const searchTerms = searchText.toLowerCase().split(/[\s\/]+/).filter(Boolean);
+
+    if (!searchTerms.length && !tags.length) {
       setResults([]);
       return;
     }
 
-    const enablePathMatch = normalizedQuery.includes('/');
-    const searchResults = searchInCollections(searchTerms, enablePathMatch);
+    const enablePathMatch = searchText.includes('/');
+    const searchResults = searchInCollections(searchTerms, enablePathMatch, tags);
     const sortedResults = sortResults(searchResults);
 
     setResults(sortedResults);
@@ -470,14 +478,14 @@ const GlobalSearchModal = ({ isOpen, onClose }) => {
                     <div className="result-content">
                       <div className="result-info">
                         <div className="result-name">
-                          {highlightText(result.name, query)}
+                          {highlightText(result.name, highlightQuery)}
                         </div>
                         <div className="result-path">
                           {result.type === SEARCH_TYPES.DOCUMENTATION
                             ? result.description
                             : result.type === SEARCH_TYPES.REQUEST
-                              ? highlightText(result.item.request?.url || '', query)
-                              : highlightText(result.path, query)}
+                              ? highlightText(result.item.request?.url || '', highlightQuery)
+                              : highlightText(result.path, highlightQuery)}
                         </div>
                       </div>
                       <div className="result-badges">
