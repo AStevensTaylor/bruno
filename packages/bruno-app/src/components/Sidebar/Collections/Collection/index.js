@@ -39,7 +39,7 @@ import CollectionItem from './CollectionItem';
 import RemoveCollection from './RemoveCollection';
 import MoveToWorkspace from './MoveToWorkspace';
 import { isPathExternalToBasePath } from 'utils/common/path';
-import { doesCollectionHaveItemsMatchingSearchText } from 'utils/collections/search';
+import { doesCollectionHaveItemsMatchingSearchText, parseSearchQuery } from 'utils/collections/search';
 import { isItemAFolder, isItemARequest, areItemsLoading } from 'utils/collections';
 import { isTabForItemActive } from 'src/selectors/tab';
 
@@ -340,7 +340,8 @@ const Collection = ({ collection, searchText }) => {
   }, [itemCount, isLoading, collection.mountStatus]);
 
   if (searchText && searchText.length) {
-    if (!doesCollectionHaveItemsMatchingSearchText(collection, searchText)) {
+    const { searchText: nameQuery, tags } = parseSearchQuery(searchText);
+    if (!doesCollectionHaveItemsMatchingSearchText(collection, nameQuery, tags)) {
       return null;
     }
   }
